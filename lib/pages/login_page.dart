@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import '../models/mahasiswa.dart';
 import 'profile_page.dart';
 import 'register_page.dart';
@@ -27,18 +26,21 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Mahasiswa _mapUserToMahasiswa(User user, {String? fallbackNama}) {
+  Future<Mahasiswa> _mapUserToMahasiswa(User user) async {
+    final saved = await Mahasiswa.loadFromLocal(user.uid);
     final nama = (user.displayName != null && user.displayName!.trim().isNotEmpty)
         ? user.displayName!.trim()
-        : (fallbackNama ?? user.email?.split('@').first ?? 'Mahasiswa');
+        : (saved?.nama != null && saved!.nama != '-'
+            ? saved.nama
+            : (user.email?.split('@').first ?? 'Mahasiswa'));
 
     return Mahasiswa(
       uid: user.uid,
       nama: nama,
-      nim: '-',
-      prodi: '-',
-      semester: '-',
-      email: user.email ?? '-',
+      nim: saved?.nim ?? '-',
+      prodi: saved?.prodi ?? '-',
+      semester: saved?.semester ?? '-',
+      email: user.email ?? saved?.email ?? '-',
     );
   }
 
@@ -77,7 +79,8 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
-      _bukaProfil(_mapUserToMahasiswa(user));
+      final mahasiswa = await _mapUserToMahasiswa(user);
+      _bukaProfil(mahasiswa);
     } on FirebaseAuthException catch (e) {
       final pesan = switch (e.code) {
         'user-not-found' => 'Akun dengan email ini belum terdaftar.',
@@ -90,57 +93,6 @@ class _LoginPageState extends State<LoginPage> {
       _tampilkanPesan(pesan);
     } catch (e) {
       _tampilkanPesan('Terjadi kesalahan saat login: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
-  }
-
-  Future<void> _loginWithGoogle() async {
-    setState(() => _isLoading = true);
-
-    try {
-      final googleSignIn = GoogleSignIn.instance;
-      await googleSignIn.initialize();
-
-      final googleUser = await googleSignIn.authenticate();
-      final idToken = googleUser.authentication.idToken;
-
-      if (idToken == null) {
-        _tampilkanPesan('Gagal mendapatkan token Google.');
-        return;
-      }
-
-      final credential = GoogleAuthProvider.credential(
-        idToken: idToken,
-      );
-
-      final userCredential =
-          await FirebaseAuth.instance.signInWithCredential(credential);
-      final user = userCredential.user;
-
-      if (user == null) {
-        _tampilkanPesan('Gagal masuk ke Firebase menggunakan akun Google.');
-        return;
-      }
-
-      _bukaProfil(
-        _mapUserToMahasiswa(
-          user,
-          fallbackNama: googleUser.displayName,
-        ),
-      );
-    } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled) {
-        _tampilkanPesan('Login Google dibatalkan.');
-      } else {
-        _tampilkanPesan('Gagal login Google: ${e.description ?? e.code.name}');
-      }
-    } on FirebaseAuthException catch (e) {
-      _tampilkanPesan(e.message ?? 'Gagal autentikasi Google di Firebase.');
-    } catch (e) {
-      _tampilkanPesan('Terjadi kesalahan saat login Google: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -170,7 +122,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Masuk menggunakan akun Email atau Google OAuth',
+                'Masuk menggunakan akun Email dan Password mahasiswa',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -236,15 +188,6 @@ class _LoginPageState extends State<LoginPage> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Text('Login dengan Email'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _isLoading ? null : _loginWithGoogle,
-                icon: const Icon(Icons.login),
-                label: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Login dengan Google'),
                 ),
               ),
               const SizedBox(height: 16),

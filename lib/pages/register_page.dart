@@ -65,6 +65,8 @@ class _RegisterPageState extends State<RegisterPage> {
         email: user.email ?? _emailController.text.trim(),
       );
 
+      await mahasiswa.saveToLocal();
+
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
