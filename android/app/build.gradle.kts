@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.example.latihan_mandiri_autentikasi_dan_notifikasi"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
