@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "144224113860",
+    "project_id": "lthn-mandiri-auth-notif-2026",
+    "storage_bucket": "lthn-mandiri-auth-notif-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:144224113860:android:71e4ec37c9c748b9e72591",
+        "android_client_info": {
+          "package_name": "com.example.latihan_mandiri_autentikasi_dan_notifikasi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-HH0EvqOLhP87js9W2O4oDHD-p2Cl9Do"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
