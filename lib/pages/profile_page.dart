@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/mahasiswa.dart';
+import '../services/notification_service.dart';
 import 'edit_profile_page.dart';
 import 'login_page.dart';
 
@@ -35,6 +37,23 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _salinToken() async {
+    final token = NotificationService.instance.latestToken;
+    if (token == null || token.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('FCM Token belum tersedia di sesi ini')),
+      );
+      return;
+    }
+
+    await Clipboard.setData(ClipboardData(text: token));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('FCM Token disalin ke clipboard')),
+    );
+  }
+
   Future<void> _logout() async {
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
@@ -47,6 +66,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final fcmToken = NotificationService.instance.latestToken;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profil Mahasiswa'),
@@ -105,6 +126,22 @@ class _ProfilePageState extends State<ProfilePage> {
                   leading: const Icon(Icons.vpn_key),
                   title: const Text('Firebase UID'),
                   subtitle: Text(_mahasiswa.uid),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.notifications_active),
+                  title: const Text('FCM Token'),
+                  subtitle: Text(
+                    (fcmToken == null || fcmToken.isEmpty)
+                        ? 'Belum tersedia'
+                        : fcmToken,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: IconButton(
+                    onPressed: _salinToken,
+                    icon: const Icon(Icons.copy),
+                    tooltip: 'Salin FCM Token',
+                  ),
                 ),
               ],
             ),

@@ -25,6 +25,7 @@ class NotificationService {
   );
 
   bool _initialized = false;
+  String? latestToken;
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -52,11 +53,16 @@ class NotificationService {
     }
 
     try {
-      final token = await _messaging.getToken();
-      debugPrint('FCM Token: $token');
+      latestToken = await _messaging.getToken();
+      debugPrint('FCM Token: $latestToken');
     } catch (e) {
       debugPrint('Gagal mengambil FCM token: $e');
     }
+
+    _messaging.onTokenRefresh.listen((newToken) {
+      latestToken = newToken;
+      debugPrint('FCM Token refreshed: $newToken');
+    });
 
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
