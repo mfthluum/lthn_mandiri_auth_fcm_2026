@@ -85,6 +85,7 @@ class NotificationService {
 
     await refreshToken();
 
+    // ignore: deprecated_member_use
     _messaging.onTokenRefresh.listen((newToken) {
       latestToken = newToken;
       _tokenController.add(newToken);
@@ -102,6 +103,7 @@ class NotificationService {
 
   Future<String?> refreshToken() async {
     try {
+      // ignore: deprecated_member_use
       latestToken = await _messaging.getToken();
       _tokenController.add(latestToken);
       debugPrint('FCM Token: $latestToken');
