@@ -4,13 +4,19 @@ import 'firebase_options.dart';
 import 'pages/splash_page.dart';
 import 'services/notification_service.dart';
 
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  await NotificationService.instance.initialize();
+  await NotificationService.instance.initialize(navigatorKey: navigatorKey);
   runApp(const MyApp());
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    NotificationService.instance.handleInitialMessage();
+  });
 }
 
 class MyApp extends StatelessWidget {
@@ -19,6 +25,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       title: 'Latihan Auth & Notifikasi',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

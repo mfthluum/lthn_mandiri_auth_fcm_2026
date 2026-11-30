@@ -1,7 +1,9 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../screens/notification_detail_screen.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -25,9 +27,14 @@ class NotificationService {
   );
 
   bool _initialized = false;
+  bool _initialMessageHandled = false;
+  GlobalKey<NavigatorState>? _navigatorKey;
   String? latestToken;
 
-  Future<void> initialize() async {
+  Future<void> initialize({GlobalKey<NavigatorState>? navigatorKey}) async {
+    if (navigatorKey != null) {
+      _navigatorKey = navigatorKey;
+    }
     if (_initialized) return;
 
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -67,9 +74,37 @@ class NotificationService {
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       debugPrint('Notifikasi dibuka: ${message.notification?.title}');
+      _navigateToDetail(message);
     });
 
     _initialized = true;
+  }
+
+  Future<void> handleInitialMessage() async {
+    if (_initialMessageHandled) return;
+    _initialMessageHandled = true;
+
+    final initialMessage = await _messaging.getInitialMessage();
+    if (initialMessage != null) {
+      debugPrint(
+        'Aplikasi dibuka dari notifikasi (terminated): ${initialMessage.notification?.title}',
+      );
+      _navigateToDetail(initialMessage);
+    }
+  }
+
+  void _navigateToDetail(RemoteMessage message) {
+    final navState = _navigatorKey?.currentState;
+    if (navState == null) {
+      debugPrint('Navigator belum siap untuk membuka detail notifikasi');
+      return;
+    }
+
+    navState.push(
+      MaterialPageRoute(
+        builder: (_) => NotificationDetailScreen.fromRemoteMessage(message),
+      ),
+    );
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
