@@ -3,14 +3,10 @@ import 'package:flutter/services.dart';
 
 class FcmTokenCard extends StatelessWidget {
   final String? token;
-  final VoidCallback? onRefresh;
-  final bool isRefreshing;
 
   const FcmTokenCard({
     super.key,
     required this.token,
-    this.onRefresh,
-    this.isRefreshing = false,
   });
 
   bool get _hasToken => token != null && token!.trim().isNotEmpty;
@@ -62,19 +58,6 @@ class FcmTokenCard extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
                 ),
               ),
-              if (onRefresh != null)
-                IconButton(
-                  onPressed: isRefreshing ? null : onRefresh,
-                  icon: isRefreshing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh, size: 20),
-                  tooltip: 'Refresh FCM Token',
-                  visualDensity: VisualDensity.compact,
-                ),
               IconButton(
                 onPressed: () => _salinToken(context),
                 icon: const Icon(Icons.copy, size: 20),
@@ -86,7 +69,6 @@ class FcmTokenCard extends StatelessWidget {
           const SizedBox(height: 6),
           SelectableText(
             _hasToken ? token! : 'Belum tersedia',
-            maxLines: 2,
             style: TextStyle(
               fontSize: 12.5,
               fontFamily: 'monospace',

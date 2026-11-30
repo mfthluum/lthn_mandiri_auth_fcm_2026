@@ -13,10 +13,6 @@ void main() async {
   );
   await NotificationService.instance.initialize(navigatorKey: navigatorKey);
   runApp(const MyApp());
-
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    NotificationService.instance.handleInitialMessage();
-  });
 }
 
 class MyApp extends StatelessWidget {

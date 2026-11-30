@@ -1,6 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import '../models/mahasiswa.dart';
+import '../screens/notification_detail_screen.dart';
+import '../services/notification_service.dart';
 import 'login_page.dart';
 import 'profile_page.dart';
 
@@ -18,17 +21,10 @@ class _SplashPageState extends State<SplashPage> {
     _checkSession();
   }
 
-  Future<void> _checkSession() async {
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-
+  Future<Widget> _resolveBasePage() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginPage()),
-      );
-      return;
+      return const LoginPage();
     }
 
     final saved = await Mahasiswa.loadFromLocal(user.uid);
@@ -47,10 +43,38 @@ class _SplashPageState extends State<SplashPage> {
       email: user.email ?? saved?.email ?? '-',
     );
 
+    return ProfilePage(mahasiswa: mahasiswa);
+  }
+
+  Future<void> _checkSession() async {
+    await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
+
+    final basePage = await _resolveBasePage();
+    if (!mounted) return;
+
+    final initialMessage =
+        await NotificationService.instance.consumeInitialMessage();
+    if (!mounted) return;
+
+    if (initialMessage != null) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => basePage),
+        (route) => false,
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NotificationDetailScreen.fromRemoteMessage(initialMessage),
+        ),
+      );
+      return;
+    }
+
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => ProfilePage(mahasiswa: mahasiswa)),
+      MaterialPageRoute(builder: (_) => basePage),
     );
   }
 

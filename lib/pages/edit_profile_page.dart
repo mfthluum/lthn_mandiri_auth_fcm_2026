@@ -46,6 +46,42 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
+  String? _validateNama(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Nama lengkap wajib diisi';
+    if (trimmed.length < 3) return 'Nama lengkap minimal 3 karakter';
+    return null;
+  }
+
+  String? _validateNim(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'NIM wajib diisi';
+    if (!RegExp(r'^\d+$').hasMatch(trimmed)) {
+      return 'NIM hanya boleh berisi angka';
+    }
+    if (trimmed.length < 6 || trimmed.length > 15) {
+      return 'Panjang NIM harus 6–15 digit';
+    }
+    return null;
+  }
+
+  String? _validateProdi(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Program studi wajib diisi';
+    if (trimmed.length < 2) return 'Program studi minimal 2 karakter';
+    return null;
+  }
+
+  String? _validateSemester(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return 'Semester wajib diisi';
+    final semesterAngka = int.tryParse(trimmed);
+    if (semesterAngka == null || semesterAngka < 1 || semesterAngka > 14) {
+      return 'Semester harus berupa angka 1–14';
+    }
+    return null;
+  }
+
   Future<void> _simpanProfil() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -107,10 +143,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   prefixIcon: Icon(Icons.person),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    (value == null || value.trim().isEmpty)
-                        ? 'Nama lengkap wajib diisi'
-                        : null,
+                validator: _validateNama,
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -122,10 +155,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   prefixIcon: Icon(Icons.badge),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    (value == null || value.trim().isEmpty)
-                        ? 'NIM wajib diisi'
-                        : null,
+                validator: _validateNim,
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -136,10 +166,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   prefixIcon: Icon(Icons.book),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    (value == null || value.trim().isEmpty)
-                        ? 'Program studi wajib diisi'
-                        : null,
+                validator: _validateProdi,
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -152,10 +179,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   prefixIcon: Icon(Icons.timeline),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    (value == null || value.trim().isEmpty)
-                        ? 'Semester wajib diisi'
-                        : null,
+                validator: _validateSemester,
               ),
               const SizedBox(height: 24),
               FilledButton.icon(

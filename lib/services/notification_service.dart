@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -26,6 +28,11 @@ class NotificationService {
     importance: Importance.high,
   );
 
+  final StreamController<String?> _tokenController =
+      StreamController<String?>.broadcast();
+
+  Stream<String?> get tokenStream => _tokenController.stream;
+
   bool _initialized = false;
   bool _initialMessageHandled = false;
   GlobalKey<NavigatorState>? _navigatorKey;
@@ -35,7 +42,10 @@ class NotificationService {
     if (navigatorKey != null) {
       _navigatorKey = navigatorKey;
     }
-    if (_initialized) return;
+    if (_initialized) {
+      _tokenController.add(latestToken);
+      return;
+    }
 
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
@@ -50,7 +60,21 @@ class NotificationService {
           AndroidInitializationSettings('@mipmap/ic_launcher');
       const initSettings = InitializationSettings(android: androidSettings);
 
-      await _localNotifications.initialize(settings: initSettings);
+      await _localNotifications.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse response) {
+          final rawPayload = response.payload;
+          if (rawPayload == null || rawPayload.isEmpty) return;
+          try {
+            final decoded = jsonDecode(rawPayload);
+            if (decoded is Map<String, dynamic>) {
+              _openDetailFromMap(decoded);
+            }
+          } catch (e) {
+            debugPrint('Gagal membaca payload notifikasi lokal: $e');
+          }
+        },
+      );
 
       final androidPlugin =
           _localNotifications.resolvePlatformSpecificImplementation<
@@ -59,15 +83,11 @@ class NotificationService {
       await androidPlugin?.requestNotificationsPermission();
     }
 
-    try {
-      latestToken = await _messaging.getToken();
-      debugPrint('FCM Token: $latestToken');
-    } catch (e) {
-      debugPrint('Gagal mengambil FCM token: $e');
-    }
+    await refreshToken();
 
     _messaging.onTokenRefresh.listen((newToken) {
       latestToken = newToken;
+      _tokenController.add(newToken);
       debugPrint('FCM Token refreshed: $newToken');
     });
 
@@ -80,8 +100,19 @@ class NotificationService {
     _initialized = true;
   }
 
-  Future<void> handleInitialMessage() async {
-    if (_initialMessageHandled) return;
+  Future<String?> refreshToken() async {
+    try {
+      latestToken = await _messaging.getToken();
+      _tokenController.add(latestToken);
+      debugPrint('FCM Token: $latestToken');
+    } catch (e) {
+      debugPrint('Gagal mengambil FCM token: $e');
+    }
+    return latestToken;
+  }
+
+  Future<RemoteMessage?> consumeInitialMessage() async {
+    if (_initialMessageHandled) return null;
     _initialMessageHandled = true;
 
     final initialMessage = await _messaging.getInitialMessage();
@@ -89,8 +120,34 @@ class NotificationService {
       debugPrint(
         'Aplikasi dibuka dari notifikasi (terminated): ${initialMessage.notification?.title}',
       );
-      _navigateToDetail(initialMessage);
     }
+    return initialMessage;
+  }
+
+  void _openDetailFromMap(Map<String, dynamic> payload) {
+    final navState = _navigatorKey?.currentState;
+    if (navState == null) {
+      debugPrint('Navigator belum siap untuk membuka detail notifikasi');
+      return;
+    }
+
+    final mapData = Map<String, dynamic>.from(payload);
+    final rawTitle = mapData.remove('title')?.toString().trim();
+    final rawBody = mapData.remove('body')?.toString().trim();
+
+    navState.push(
+      MaterialPageRoute(
+        builder: (_) => NotificationDetailScreen(
+          title: (rawTitle != null && rawTitle.isNotEmpty)
+              ? rawTitle
+              : 'Detail Notifikasi',
+          body: (rawBody != null && rawBody.isNotEmpty)
+              ? rawBody
+              : 'Tidak ada isi pesan.',
+          data: mapData,
+        ),
+      ),
+    );
   }
 
   void _navigateToDetail(RemoteMessage message) {
@@ -111,6 +168,12 @@ class NotificationService {
     final notification = message.notification;
     if (notification == null || kIsWeb) return;
 
+    final combinedPayload = <String, dynamic>{
+      'title': notification.title ?? 'Notifikasi Baru',
+      'body': notification.body ?? '',
+      ...message.data,
+    };
+
     await _localNotifications.show(
       id: notification.hashCode,
       title: notification.title ?? 'Notifikasi Baru',
@@ -125,6 +188,7 @@ class NotificationService {
           icon: '@mipmap/ic_launcher',
         ),
       ),
+      payload: jsonEncode(combinedPayload),
     );
   }
 }

@@ -49,8 +49,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final fcmToken = NotificationService.instance.latestToken;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profil Mahasiswa'),
@@ -110,7 +108,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   title: const Text('Firebase UID'),
                   subtitle: Text(_mahasiswa.uid),
                 ),
-                FcmTokenCard(token: fcmToken),
+                StreamBuilder<String?>(
+                  stream: NotificationService.instance.tokenStream,
+                  initialData: NotificationService.instance.latestToken,
+                  builder: (context, snapshot) {
+                    return FcmTokenCard(token: snapshot.data);
+                  },
+                ),
               ],
             ),
           ),
