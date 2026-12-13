@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../api/api_service.dart';
 import '../screens/notification_detail_screen.dart';
 
 @pragma('vm:entry-point')
@@ -32,6 +34,21 @@ class NotificationService {
       StreamController<String?>.broadcast();
 
   Stream<String?> get tokenStream => _tokenController.stream;
+
+  /// [Materi 9] Stream broadcast saat ada pesan masuk ketika aplikasi di foreground.
+  static final StreamController<RemoteMessage> _foregroundController =
+      StreamController<RemoteMessage>.broadcast();
+
+  static Stream<RemoteMessage> get onForegroundMessage =>
+      _foregroundController.stream;
+
+  /// [Materi 9] Ambil FCM token perangkat (dipakai Dashboard saat login & logout).
+  static Future<String?> getToken() async {
+    if (instance.latestToken != null && instance.latestToken!.isNotEmpty) {
+      return instance.latestToken;
+    }
+    return instance.refreshToken();
+  }
 
   bool _initialized = false;
   bool _initialMessageHandled = false;
@@ -86,10 +103,19 @@ class NotificationService {
     await refreshToken();
 
     // ignore: deprecated_member_use
-    _messaging.onTokenRefresh.listen((newToken) {
+    _messaging.onTokenRefresh.listen((newToken) async {
       latestToken = newToken;
       _tokenController.add(newToken);
       debugPrint('FCM Token refreshed: $newToken');
+
+      // [Materi 9] Sinkronkan token baru ke backend jika user sedang login.
+      if (FirebaseAuth.instance.currentUser != null) {
+        try {
+          await ApiService.registerDevice(newToken);
+        } on ApiException catch (e) {
+          debugPrint('[API] Gagal memperbarui token: $e');
+        }
+      }
     });
 
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
@@ -183,6 +209,9 @@ class NotificationService {
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    // [Materi 9] Siarkan pesan foreground agar badge/UI bisa merespons.
+    _foregroundController.add(message);
+
     final notification = message.notification;
     if (notification == null || kIsWeb) return;
 
