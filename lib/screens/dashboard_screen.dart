@@ -232,9 +232,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        const ExpansionTile(
-          title: Text('Info teknis: FCM Token'),
-          children: [FcmTokenCard()],
+        ExpansionTile(
+          title: const Text('Info teknis: FCM Token'),
+          children: [
+            FcmTokenCard(
+              token: NotificationService.instance.latestToken ?? '',
+            ),
+          ],
         ),
       ],
     );
