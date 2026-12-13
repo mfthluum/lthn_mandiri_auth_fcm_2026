@@ -126,6 +126,20 @@ class NotificationService {
     return initialMessage;
   }
 
+  String? _extractImageUrlFromMap(Map<String, dynamic> map) {
+    final candidates = [
+      map['image']?.toString(),
+      map['image_url']?.toString(),
+    ];
+    for (final raw in candidates) {
+      final trimmed = raw?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        return trimmed;
+      }
+    }
+    return null;
+  }
+
   void _openDetailFromMap(Map<String, dynamic> payload) {
     final navState = _navigatorKey?.currentState;
     if (navState == null) {
@@ -136,6 +150,7 @@ class NotificationService {
     final mapData = Map<String, dynamic>.from(payload);
     final rawTitle = mapData.remove('title')?.toString().trim();
     final rawBody = mapData.remove('body')?.toString().trim();
+    final imageUrl = _extractImageUrlFromMap(mapData);
 
     navState.push(
       MaterialPageRoute(
@@ -146,6 +161,7 @@ class NotificationService {
           body: (rawBody != null && rawBody.isNotEmpty)
               ? rawBody
               : 'Tidak ada isi pesan.',
+          imageUrl: imageUrl,
           data: mapData,
         ),
       ),
@@ -176,6 +192,19 @@ class NotificationService {
       ...message.data,
     };
 
+    final imageUrl = message.notification?.android?.imageUrl ??
+        _extractImageUrlFromMap(message.data);
+
+    StyleInformation? styleInfo;
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      styleInfo = BigPictureStyleInformation(
+        FilePathAndroidBitmap(imageUrl),
+        contentTitle: notification.title ?? 'Notifikasi Baru',
+        summaryText: notification.body ?? '',
+        hideExpandedLargeIcon: false,
+      );
+    }
+
     await _localNotifications.show(
       id: notification.hashCode,
       title: notification.title ?? 'Notifikasi Baru',
@@ -188,6 +217,7 @@ class NotificationService {
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+          styleInformation: styleInfo,
         ),
       ),
       payload: jsonEncode(combinedPayload),
