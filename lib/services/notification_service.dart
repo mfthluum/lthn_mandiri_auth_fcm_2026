@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
 import '../api/api_service.dart';
 import '../screens/notification_detail_screen.dart';
 
@@ -35,14 +36,14 @@ class NotificationService {
 
   Stream<String?> get tokenStream => _tokenController.stream;
 
-  /// [Materi 9] Stream broadcast saat ada pesan masuk ketika aplikasi di foreground.
+  /// Stream broadcast saat ada pesan masuk ketika aplikasi di foreground.
   static final StreamController<RemoteMessage> _foregroundController =
       StreamController<RemoteMessage>.broadcast();
 
   static Stream<RemoteMessage> get onForegroundMessage =>
       _foregroundController.stream;
 
-  /// [Materi 9] Ambil FCM token perangkat (dipakai Dashboard saat login & logout).
+  /// Ambil FCM token perangkat (dipakai Dashboard saat login & logout).
   static Future<String?> getToken() async {
     if (instance.latestToken != null && instance.latestToken!.isNotEmpty) {
       return instance.latestToken;
@@ -108,7 +109,7 @@ class NotificationService {
       _tokenController.add(newToken);
       debugPrint('FCM Token refreshed: $newToken');
 
-      // [Materi 9] Sinkronkan token baru ke backend jika user sedang login.
+      // Sinkronkan token baru ke backend jika user sedang login.
       if (FirebaseAuth.instance.currentUser != null) {
         try {
           await ApiService.registerDevice(newToken);
@@ -166,6 +167,22 @@ class NotificationService {
     return null;
   }
 
+  Future<ByteArrayAndroidBitmap?> _downloadBitmap(String url) async {
+    try {
+      final uri = Uri.tryParse(url);
+      if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
+        return null;
+      }
+      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+        return ByteArrayAndroidBitmap(res.bodyBytes);
+      }
+    } catch (e) {
+      debugPrint('Gagal mengunduh gambar notifikasi: $e');
+    }
+    return null;
+  }
+
   void _openDetailFromMap(Map<String, dynamic> payload) {
     final navState = _navigatorKey?.currentState;
     if (navState == null) {
@@ -209,7 +226,7 @@ class NotificationService {
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
-    // [Materi 9] Siarkan pesan foreground agar badge/UI bisa merespons.
+    // Siarkan pesan foreground agar badge/UI bisa merespons.
     _foregroundController.add(message);
 
     final notification = message.notification;
@@ -226,12 +243,15 @@ class NotificationService {
 
     StyleInformation? styleInfo;
     if (imageUrl != null && imageUrl.isNotEmpty) {
-      styleInfo = BigPictureStyleInformation(
-        FilePathAndroidBitmap(imageUrl),
-        contentTitle: notification.title ?? 'Notifikasi Baru',
-        summaryText: notification.body ?? '',
-        hideExpandedLargeIcon: false,
-      );
+      final bitmap = await _downloadBitmap(imageUrl);
+      if (bitmap != null) {
+        styleInfo = BigPictureStyleInformation(
+          bitmap,
+          contentTitle: notification.title ?? 'Notifikasi Baru',
+          summaryText: notification.body ?? '',
+          hideExpandedLargeIcon: false,
+        );
+      }
     }
 
     await _localNotifications.show(

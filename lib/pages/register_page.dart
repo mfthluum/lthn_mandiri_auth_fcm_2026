@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../models/mahasiswa.dart';
-import 'profile_page.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/api/api_service.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/dashboard_screen.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -15,7 +15,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final _namaController = TextEditingController();
   final _nimController = TextEditingController();
   final _prodiController = TextEditingController();
-  final _semesterController = TextEditingController();
+  final _angkatanController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -24,12 +25,17 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   void dispose() {
-    _namaController.dispose();
-    _nimController.dispose();
-    _prodiController.dispose();
-    _semesterController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
+    for (final c in [
+      _namaController,
+      _nimController,
+      _prodiController,
+      _angkatanController,
+      _phoneController,
+      _emailController,
+      _passwordController,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -55,24 +61,27 @@ class _RegisterPageState extends State<RegisterPage> {
 
       final nama = _namaController.text.trim();
       await user.updateDisplayName(nama);
+      await user.getIdToken(true);
 
-      final mahasiswa = Mahasiswa(
-        uid: user.uid,
-        nama: nama,
+      // Pastikan record user ada di DB backend, lalu simpan detail profil ke DB
+      await ApiService.login();
+      await ApiService.updateProfile(
+        name: nama,
         nim: _nimController.text.trim(),
         prodi: _prodiController.text.trim(),
-        semester: _semesterController.text.trim(),
-        email: user.email ?? _emailController.text.trim(),
+        angkatan: int.tryParse(_angkatanController.text.trim()),
+        phone: _phoneController.text.trim().isEmpty
+            ? null
+            : _phoneController.text.trim(),
       );
 
-      await mahasiswa.saveToLocal();
-
       if (!mounted) return;
-      Navigator.pushReplacement(
+      Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (_) => ProfilePage(mahasiswa: mahasiswa),
+          builder: (_) => DashboardScreen(user: user),
         ),
+        (route) => false,
       );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
@@ -84,6 +93,11 @@ class _RegisterPageState extends State<RegisterPage> {
       };
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Akun dibuat, tapi gagal simpan profil DB: ${e.message}')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -162,18 +176,25 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               const SizedBox(height: 14),
               TextFormField(
-                controller: _semesterController,
+                controller: _angkatanController,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  labelText: 'Semester',
-                  prefixIcon: Icon(Icons.timeline),
+                  labelText: 'Angkatan (contoh: 2024)',
+                  prefixIcon: Icon(Icons.calendar_today),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    (value == null || value.trim().isEmpty)
-                        ? 'Semester wajib diisi'
-                        : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'No. HP (opsional)',
+                  prefixIcon: Icon(Icons.phone),
+                  border: OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(

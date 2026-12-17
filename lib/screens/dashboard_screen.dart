@@ -4,12 +4,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/api/api_service.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/models/user_profile.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/pages/login_page.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/inbox_screen.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/profile_screen.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/services/notification_service.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/widgets/fcm_token_card.dart';
 
-/// Dashboard setelah login (pengganti UserInfoScreen di materi 7).
+/// Dashboard setelah login.
 ///
 /// Saat dibuka:
 /// 1. POST /api/me/login -> user tercatat di MySQL, profil diambil
@@ -27,13 +28,13 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<UserProfile> _profileFuture;
   int _unread = 0;
+  bool _isLoggingOut = false;
   StreamSubscription? _messageSub;
 
   @override
   void initState() {
     super.initState();
     _profileFuture = _syncWithBackend();
-    // Ada notifikasi masuk saat aplikasi dibuka -> perbarui badge
     _messageSub = NotificationService.onForegroundMessage.listen(
       (_) => _loadUnread(),
     );
@@ -45,20 +46,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
-  Future<UserProfile> _syncWithBackend() async {
+  Future<UserProfile> _syncWithBackend({bool registerFcm = true}) async {
     final profile = await ApiService.login();
 
-    // Daftarkan device. Jika gagal, profil tetap ditampilkan.
-    try {
-      final token = await NotificationService.getToken();
-      if (token != null) {
-        await ApiService.registerDevice(token);
+    if (registerFcm) {
+      try {
+        final token = await NotificationService.getToken();
+        if (token != null) {
+          await ApiService.registerDevice(token);
+        }
+      } on ApiException catch (e) {
+        debugPrint('[API] Gagal mendaftarkan device: $e');
       }
-    } on ApiException catch (e) {
-      debugPrint('[API] Gagal mendaftarkan device: $e');
     }
 
-    _loadUnread();
+    await _loadUnread();
     return profile;
   }
 
@@ -76,7 +78,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _retry() => setState(() => _profileFuture = _syncWithBackend());
 
   Future<void> _logout() async {
-    // Hapus token dari backend agar HP ini tidak menerima notifikasi user ini lagi
+    if (_isLoggingOut) return;
+    setState(() => _isLoggingOut = true);
+
     try {
       final token = await NotificationService.getToken();
       if (token != null) {
@@ -84,9 +88,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     } on ApiException catch (e) {
       debugPrint('[API] Gagal menghapus device: $e');
+    } catch (e) {
+      debugPrint('[LOGOUT] Gagal mengambil/menghapus token: $e');
     }
 
-    await FirebaseAuth.instance.signOut();
+    try {
+      await FirebaseAuth.instance.signOut();
+    } finally {
+      if (mounted) {
+        setState(() => _isLoggingOut = false);
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+          (route) => false,
+        );
+      }
+    }
   }
 
   Future<void> _openProfile(UserProfile profile) async {
@@ -94,8 +111,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       context,
       MaterialPageRoute(builder: (_) => ProfileScreen(profile: profile)),
     );
+    if (!mounted) return;
     if (updated != null) {
-      setState(() => _profileFuture = Future.value(updated));
+      // Langsung tampilkan data terbaru dan sinkronkan ulang ke server
+      setState(() {
+        _profileFuture = Future.value(updated);
+      });
+      final freshFuture = _syncWithBackend(registerFcm: false);
+      if (mounted) {
+        setState(() {
+          _profileFuture = freshFuture;
+        });
+      }
     }
   }
 
@@ -104,7 +131,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       context,
       MaterialPageRoute(builder: (_) => const InboxScreen()),
     );
-    _loadUnread();
+    if (mounted) {
+      await _loadUnread();
+    }
   }
 
   @override
@@ -115,7 +144,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         actions: [
           IconButton(
             tooltip: 'Kotak Masuk',
-            onPressed: _openInbox,
+            onPressed: _isLoggingOut ? null : _openInbox,
             icon: Badge(
               isLabelVisible: _unread > 0,
               label: Text('$_unread'),
@@ -123,8 +152,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: _logout,
+            icon: _isLoggingOut
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.logout),
+            onPressed: _isLoggingOut ? null : _logout,
             tooltip: 'Logout',
           ),
         ],
@@ -166,87 +201,101 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildProfile(UserProfile p) {
     final photo = p.photoUrl ?? widget.user.photoURL;
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Center(
-          child: CircleAvatar(
-            radius: 48,
-            backgroundImage: photo != null ? NetworkImage(photo) : null,
-            child: photo == null
-                ? Text(
-                    p.displayName[0].toUpperCase(),
-                    style: const TextStyle(fontSize: 36),
-                  )
-                : null,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          p.displayName,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-        Text(p.email, textAlign: TextAlign.center),
-        const SizedBox(height: 16),
-        if (!p.isComplete)
-          Card(
-            color: Colors.orange.shade50,
-            child: ListTile(
-              leading: const Icon(Icons.info, color: Colors.orange),
-              title: const Text('Lengkapi profil Anda'),
-              subtitle: const Text('NIM dan Program Studi belum diisi'),
-              onTap: () => _openProfile(p),
+    final avatarInitial =
+        p.displayName.isNotEmpty ? p.displayName[0].toUpperCase() : '?';
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        final future = _syncWithBackend(registerFcm: false);
+        setState(() => _profileFuture = future);
+        await future;
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        children: [
+          Center(
+            child: CircleAvatar(
+              radius: 48,
+              backgroundImage: photo != null ? NetworkImage(photo) : null,
+              child: photo == null
+                  ? Text(
+                      avatarInitial,
+                      style: const TextStyle(fontSize: 36),
+                    )
+                  : null,
             ),
           ),
-        Card(
-          elevation: 2,
-          child: Column(
-            children: [
-              _row('NIM', p.nim),
-              _row('Program Studi', p.prodi),
-              _row('Angkatan', p.angkatan?.toString()),
-              _row('No. HP', p.phone),
-              _row('Role', p.role),
-              ListTile(
-                trailing: const Icon(Icons.edit),
-                title: const Text('Ubah profil'),
+          const SizedBox(height: 12),
+          Text(
+            p.displayName,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          Text(p.email, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          if (!p.isComplete)
+            Card(
+              color: Colors.orange.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.info, color: Colors.orange),
+                title: const Text('Lengkapi profil Anda'),
+                subtitle: const Text('NIM dan Program Studi belum diisi'),
                 onTap: () => _openProfile(p),
+              ),
+            ),
+          Card(
+            elevation: 2,
+            child: Column(
+              children: [
+                _row('NIM', p.nim),
+                _row('Program Studi', p.prodi),
+                _row('Angkatan', p.angkatan?.toString()),
+                _row('No. HP', p.phone),
+                _row('Role', p.role),
+                ListTile(
+                  trailing: const Icon(Icons.edit),
+                  title: const Text('Ubah profil'),
+                  onTap: () => _openProfile(p),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            elevation: 2,
+            child: ListTile(
+              leading: const Icon(Icons.inbox),
+              title: const Text('Kotak Masuk'),
+              subtitle: Text(
+                _unread > 0
+                    ? '$_unread belum dibaca'
+                    : 'Semua sudah dibaca',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openInbox,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ExpansionTile(
+            title: const Text('Info teknis: FCM Token'),
+            children: [
+              FcmTokenCard(
+                token: NotificationService.instance.latestToken ?? '',
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          elevation: 2,
-          child: ListTile(
-            leading: const Icon(Icons.inbox),
-            title: const Text('Kotak Masuk'),
-            subtitle: Text(
-              _unread > 0
-                  ? '$_unread belum dibaca'
-                  : 'Semua sudah dibaca',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openInbox,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ExpansionTile(
-          title: const Text('Info teknis: FCM Token'),
-          children: [
-            FcmTokenCard(
-              token: NotificationService.instance.latestToken ?? '',
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _row(String label, String? value) => ListTile(
         dense: true,
         title: Text(label, style: const TextStyle(color: Colors.grey)),
-        trailing: Text(value ?? '-', style: const TextStyle(fontSize: 15)),
+        trailing: Text(
+          (value == null || value.isEmpty) ? '-' : value,
+          style: const TextStyle(fontSize: 15),
+        ),
       );
 }

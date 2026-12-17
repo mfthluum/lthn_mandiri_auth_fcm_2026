@@ -1,10 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../models/mahasiswa.dart';
+import '../screens/dashboard_screen.dart';
 import '../screens/notification_detail_screen.dart';
 import '../services/notification_service.dart';
 import 'login_page.dart';
-import 'profile_page.dart';
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -20,37 +19,19 @@ class _SplashPageState extends State<SplashPage> {
     _checkSession();
   }
 
-  Future<Widget> _resolveBasePage() async {
+  Widget _resolveBasePage() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       return const LoginPage();
     }
-
-    final saved = await Mahasiswa.loadFromLocal(user.uid);
-    final nama = (user.displayName != null && user.displayName!.trim().isNotEmpty)
-        ? user.displayName!.trim()
-        : (saved?.nama != null && saved!.nama != '-'
-            ? saved.nama
-            : (user.email?.split('@').first ?? 'Mahasiswa'));
-
-    final mahasiswa = Mahasiswa(
-      uid: user.uid,
-      nama: nama,
-      nim: saved?.nim ?? '-',
-      prodi: saved?.prodi ?? '-',
-      semester: saved?.semester ?? '-',
-      email: user.email ?? saved?.email ?? '-',
-    );
-
-    return ProfilePage(mahasiswa: mahasiswa);
+    return DashboardScreen(user: user);
   }
 
   Future<void> _checkSession() async {
     await Future.delayed(const Duration(seconds: 2));
     if (!mounted) return;
 
-    final basePage = await _resolveBasePage();
-    if (!mounted) return;
+    final basePage = _resolveBasePage();
 
     final initialMessage =
         await NotificationService.instance.consumeInitialMessage();
@@ -65,7 +46,8 @@ class _SplashPageState extends State<SplashPage> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => NotificationDetailScreen.fromRemoteMessage(initialMessage),
+          builder: (_) =>
+              NotificationDetailScreen.fromRemoteMessage(initialMessage),
         ),
       );
       return;

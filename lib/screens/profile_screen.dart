@@ -38,7 +38,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _save() async {
-    // 1. Validasi di sisi aplikasi dulu (hemat request)
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -48,7 +47,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
 
     try {
-      // 2. Kirim ke API
       final updated = await ApiService.updateProfile(
         name: _name.text.trim(),
         nim: _nim.text.trim(),
@@ -63,7 +61,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       Navigator.pop(context, updated);
     } on ApiException catch (e) {
-      // 3. Validasi di sisi server (misalnya NIM sudah dipakai orang lain)
       if (!mounted) return;
       setState(() {
         _error = e.message;

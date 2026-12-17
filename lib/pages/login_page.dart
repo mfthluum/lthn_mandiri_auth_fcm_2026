@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../models/mahasiswa.dart';
-import 'profile_page.dart';
+import '../screens/dashboard_screen.dart';
 import 'register_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -26,30 +25,12 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Future<Mahasiswa> _mapUserToMahasiswa(User user) async {
-    final saved = await Mahasiswa.loadFromLocal(user.uid);
-    final nama = (user.displayName != null && user.displayName!.trim().isNotEmpty)
-        ? user.displayName!.trim()
-        : (saved?.nama != null && saved!.nama != '-'
-            ? saved.nama
-            : (user.email?.split('@').first ?? 'Mahasiswa'));
-
-    return Mahasiswa(
-      uid: user.uid,
-      nama: nama,
-      nim: saved?.nim ?? '-',
-      prodi: saved?.prodi ?? '-',
-      semester: saved?.semester ?? '-',
-      email: user.email ?? saved?.email ?? '-',
-    );
-  }
-
-  void _bukaProfil(Mahasiswa mahasiswa) {
+  void _bukaDashboard(User user) {
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (_) => ProfilePage(mahasiswa: mahasiswa),
+        builder: (_) => DashboardScreen(user: user),
       ),
     );
   }
@@ -79,8 +60,7 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
-      final mahasiswa = await _mapUserToMahasiswa(user);
-      _bukaProfil(mahasiswa);
+      _bukaDashboard(user);
     } on FirebaseAuthException catch (e) {
       final pesan = switch (e.code) {
         'user-not-found' => 'Akun dengan email ini belum terdaftar.',
