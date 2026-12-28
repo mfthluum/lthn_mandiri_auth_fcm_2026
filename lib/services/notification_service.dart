@@ -7,8 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
-import '../api/api_service.dart';
-import '../screens/notification_detail_screen.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/api/api_service.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/chat_room_screen.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/notification_detail_screen.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -183,11 +184,37 @@ class NotificationService {
     return null;
   }
 
+  void _pushPage(Widget page) {
+    void doPush() {
+      _navigatorKey?.currentState?.push(
+        MaterialPageRoute(builder: (_) => page),
+      );
+    }
+
+    if (_navigatorKey?.currentState != null) {
+      doPush();
+    } else {
+      debugPrint('Navigator belum siap, menunggu frame pertama...');
+      WidgetsBinding.instance.addPostFrameCallback((_) => doPush());
+    }
+  }
+
+  /// [Materi 10] Jika payload bertipe "chat", buka ChatRoomScreen.
+  /// Selain itu, buka NotificationDetailScreen seperti sebelumnya.
   void _openDetailFromMap(Map<String, dynamic> payload) {
-    final navState = _navigatorKey?.currentState;
-    if (navState == null) {
-      debugPrint('Navigator belum siap untuk membuka detail notifikasi');
-      return;
+    if (payload['type'] == 'chat') {
+      final chatId = int.tryParse('${payload['chat_id']}');
+      if (chatId != null) {
+        if (ChatRoomScreen.activeChatId == chatId) return;
+        _pushPage(
+          ChatRoomScreen(
+            chatId: chatId,
+            title: '${payload['chat_title'] ?? payload['title'] ?? 'Chat'}',
+            avatarSeed: int.tryParse('${payload['sender_id']}') ?? chatId,
+          ),
+        );
+        return;
+      }
     }
 
     final mapData = Map<String, dynamic>.from(payload);
@@ -195,34 +222,34 @@ class NotificationService {
     final rawBody = mapData.remove('body')?.toString().trim();
     final imageUrl = _extractImageUrlFromMap(mapData);
 
-    navState.push(
-      MaterialPageRoute(
-        builder: (_) => NotificationDetailScreen(
-          title: (rawTitle != null && rawTitle.isNotEmpty)
-              ? rawTitle
-              : 'Detail Notifikasi',
-          body: (rawBody != null && rawBody.isNotEmpty)
-              ? rawBody
-              : 'Tidak ada isi pesan.',
-          imageUrl: imageUrl,
-          data: mapData,
-        ),
+    _pushPage(
+      NotificationDetailScreen(
+        title: (rawTitle != null && rawTitle.isNotEmpty)
+            ? rawTitle
+            : 'Detail Notifikasi',
+        body: (rawBody != null && rawBody.isNotEmpty)
+            ? rawBody
+            : 'Tidak ada isi pesan.',
+        imageUrl: imageUrl,
+        data: mapData,
       ),
     );
   }
 
   void _navigateToDetail(RemoteMessage message) {
-    final navState = _navigatorKey?.currentState;
-    if (navState == null) {
-      debugPrint('Navigator belum siap untuk membuka detail notifikasi');
+    final combinedData = <String, dynamic>{
+      if (message.notification?.title != null)
+        'title': message.notification!.title,
+      if (message.notification?.body != null) 'body': message.notification!.body,
+      ...message.data,
+    };
+
+    if (combinedData['type'] == 'chat') {
+      _openDetailFromMap(combinedData);
       return;
     }
 
-    navState.push(
-      MaterialPageRoute(
-        builder: (_) => NotificationDetailScreen.fromRemoteMessage(message),
-      ),
-    );
+    _pushPage(NotificationDetailScreen.fromRemoteMessage(message));
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
@@ -231,6 +258,13 @@ class NotificationService {
 
     final notification = message.notification;
     if (notification == null || kIsWeb) return;
+
+    // [Materi 10] Pesan dari chat yang SEDANG DIBUKA tidak perlu pop-up,
+    // ruang chat sudah memperbarui dirinya lewat stream di atas.
+    final isChat = message.data['type'] == 'chat';
+    if (isChat && message.data['chat_id'] == '${ChatRoomScreen.activeChatId}') {
+      return;
+    }
 
     final combinedPayload = <String, dynamic>{
       'title': notification.title ?? 'Notifikasi Baru',
@@ -254,8 +288,13 @@ class NotificationService {
       }
     }
 
+    final chatId = int.tryParse('${message.data['chat_id']}');
+    final notifId = (isChat && chatId != null)
+        ? 100000 + chatId
+        : notification.hashCode;
+
     await _localNotifications.show(
-      id: notification.hashCode,
+      id: notifId,
       title: notification.title ?? 'Notifikasi Baru',
       body: notification.body ?? '',
       notificationDetails: NotificationDetails(
@@ -266,6 +305,7 @@ class NotificationService {
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+          tag: isChat && chatId != null ? 'chat_$chatId' : null,
           styleInformation: styleInfo,
         ),
       ),

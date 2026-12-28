@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/api/api_service.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/models/user_profile.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/pages/login_page.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/chat_list_screen.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/inbox_screen.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/profile_screen.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/services/notification_service.dart';
@@ -16,6 +17,7 @@ import 'package:latihan_mandiri_autentikasi_dan_notifikasi/widgets/fcm_token_car
 /// 1. POST /api/me/login -> user tercatat di MySQL, profil diambil
 /// 2. POST /api/me/devices -> FCM token HP ini didaftarkan ke backend
 /// 3. GET /api/me/notifications?unread=1 -> jumlah belum dibaca (badge)
+/// 4. GET /api/me/chats -> jumlah pesan chat belum dibaca (badge)
 class DashboardScreen extends StatefulWidget {
   final User user;
 
@@ -28,6 +30,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<UserProfile> _profileFuture;
   int _unread = 0;
+  int _chatUnread = 0;
   bool _isLoggingOut = false;
   StreamSubscription? _messageSub;
 
@@ -72,6 +75,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     } on ApiException catch (e) {
       debugPrint('[API] Gagal memuat jumlah belum dibaca: $e');
+    }
+
+    try {
+      final chats = await ApiService.getChats();
+      if (mounted) {
+        setState(() => _chatUnread = chats.totalUnread);
+      }
+    } on ApiException catch (e) {
+      debugPrint('[API] Gagal memuat jumlah chat belum dibaca: $e');
     }
   }
 
@@ -136,12 +148,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _openChats() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ChatListScreen()),
+    );
+    if (mounted) {
+      await _loadUnread();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
         actions: [
+          IconButton(
+            tooltip: 'Chat',
+            onPressed: _isLoggingOut ? null : _openChats,
+            icon: Badge(
+              isLabelVisible: _chatUnread > 0,
+              label: Text('$_chatUnread'),
+              child: const Icon(Icons.chat),
+            ),
+          ),
           IconButton(
             tooltip: 'Kotak Masuk',
             onPressed: _isLoggingOut ? null : _openInbox,
@@ -259,6 +290,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onTap: () => _openProfile(p),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            elevation: 2,
+            child: ListTile(
+              leading: const Icon(Icons.chat, color: Color(0xFF075E54)),
+              title: const Text('Chat'),
+              subtitle: Text(
+                _chatUnread > 0
+                    ? '$_chatUnread pesan belum dibaca'
+                    : 'Kirim pesan ke teman & dosen',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openChats,
             ),
           ),
           const SizedBox(height: 12),
