@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/api/api_service.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/models/chat.dart';
-import 'package:latihan_mandiri_autentikasi_dan_notifikasi/services/notification_service.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/chat_room_screen.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/screens/contacts_screen.dart';
+import 'package:latihan_mandiri_autentikasi_dan_notifikasi/services/notification_service.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/utils/chat_format.dart';
 import 'package:latihan_mandiri_autentikasi_dan_notifikasi/widgets/chat_widgets.dart';
 
-/// [Materi 10] Daftar percakapan -> GET /api/me/chats
+/// [Materi 10] Daftar percakapan GET /api/me/chats
 /// Diperbarui saat: dibuka, tarik-ke-bawah, ada push chat, dan setiap 10 detik.
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -36,9 +36,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) => _load());
     _pushSub = NotificationService.onForegroundMessage.listen((message) {
       final type = message.data['type'];
-      if (type == 'chat' || type == 'chat_read') {
-        _load();
-      }
+      if (type == 'chat' || type == 'chat_read') _load();
     });
   }
 
@@ -53,14 +51,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Future<void> _load() async {
     try {
       final data = await ApiService.getChats();
-      if (!mounted) return;
-      setState(() {
-        _data = data;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _data = data;
+          _error = null;
+        });
+      }
     } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     }
   }
 
@@ -75,9 +73,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ),
       ),
     );
-    if (mounted) {
-      await _load(); // jumlah belum dibaca berubah setelah chat dibuka
-    }
+    if (mounted) _load();
   }
 
   Future<void> _newChat() async {
@@ -85,9 +81,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       context,
       MaterialPageRoute(builder: (_) => const ContactsScreen()),
     );
-    if (mounted) {
-      await _load();
-    }
+    if (mounted) _load();
   }
 
   void _closeSearch() {

@@ -31,12 +31,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
     super.dispose();
   }
 
-  /// Cari setelah user berhenti mengetik 400 ms (tidak request di setiap huruf)
   void _onSearch(String text) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted) return;
-      setState(() => _future = ApiService.getContacts(search: text.trim()));
+      if (mounted) {
+        setState(() => _future = ApiService.getContacts(search: text.trim()));
+      }
     });
   }
 
@@ -94,7 +94,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 if (snapshot.hasError) {
                   return Center(child: Text(snapshot.error.toString()));
                 }
-                final users = snapshot.data ?? const [];
+                final users = snapshot.data!;
                 if (users.isEmpty) {
                   return const Center(child: Text('Kontak tidak ditemukan'));
                 }
@@ -104,7 +104,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     final u = users[i];
                     final info = [u.nim, u.prodi]
                         .whereType<String>()
-                        .where((s) => s.trim().isNotEmpty)
+                        .where((s) => s.isNotEmpty)
                         .join(' • ');
                     return ListTile(
                       leading: ChatAvatar(name: u.displayName, seed: u.id),
